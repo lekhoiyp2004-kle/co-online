@@ -1,3 +1,5 @@
+import { isWebGLAvailable } from '/3d/common.js';
+
 (function () {
   'use strict';
 
@@ -17,6 +19,10 @@
   const roomInput = document.getElementById('room-input');
   const svgEl = document.getElementById('xiangqi-svg');
   const layerEl = document.getElementById('xiangqi-layer');
+  const wrapEl = document.getElementById('xiangqi-wrap');
+  const board3dEl = document.getElementById('board3d');
+  const btnViewToggle = document.getElementById('btn-view-toggle');
+  const btnResetView = document.getElementById('btn-reset-view');
   const displayCode = document.getElementById('display-code');
   const btnCopyLink = document.getElementById('btn-copy-link');
   const copyFeedback = document.getElementById('copy-feedback');
@@ -33,6 +39,24 @@
   let game = new XiangqiGame();
   let selected = null;
   let legalTargets = [];
+  const webglSupported = isWebGLAvailable();
+  let viewMode = webglSupported ? (localStorage.getItem('viewMode') || '3d') : '2d';
+  if (viewMode !== '2d' && viewMode !== '3d') viewMode = webglSupported ? '3d' : '2d';
+  let board3d = null;
+  let board3dLoading = null;
+
+  if (!webglSupported && btnViewToggle) {
+    btnViewToggle.classList.add('hidden');
+  }
+
+  function syncViewContainers() {
+    const is3d = viewMode === '3d' && webglSupported;
+    wrapEl.classList.toggle('hidden', is3d);
+    board3dEl.classList.toggle('hidden', !is3d);
+    if (btnResetView) btnResetView.classList.toggle('hidden', !is3d);
+    if (btnViewToggle) btnViewToggle.textContent = is3d ? 'Chế độ 2D' : 'Chế độ 3D';
+  }
+  syncViewContainers();
 
   function drawBoardSvg() {
     const ns = 'http://www.w3.org/2000/svg';
@@ -174,6 +198,9 @@
     url.searchParams.set('room', roomCode);
     window.history.replaceState({}, '', url.toString());
 
+    if (board3d) {
+      board3d.setOrientation(myColor);
+    }
     applyState(data.state);
   }
 
@@ -330,12 +357,85 @@
         selected = [r, c];
         legalTargets = game.legalMoves(r, c);
       }
-      renderPiecesAndTargets();
+      renderView();
     } else if (selected) {
       selected = null;
       legalTargets = [];
-      renderPiecesAndTargets();
+      renderView();
     }
+  }
+
+  function findCheckedGeneralPos() {
+    if (!currentState || !currentState.inCheck) return null;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 3; c <= 5; c++) {
+        const p = game.get(r, c);
+        if (p && p.type === 'k' && p.color === currentState.turn) {
+          return [r, c];
+        }
+      }
+    }
+    return null;
+  }
+
+  async function ensureBoard3D() {
+    if (board3d) return board3d;
+    if (board3dLoading) return board3dLoading;
+    board3dLoading = import('/3d/xiangqi3d.js')
+      .then(({ Xiangqi3DBoard }) => {
+        board3d = new Xiangqi3DBoard(board3dEl, {
+          onPointClick: (r, c) => handleCellClick(r, c),
+        });
+        if (myColor) board3d.setOrientation(myColor);
+        board3d.resize();
+        return board3d;
+      })
+      .catch(() => {
+        viewMode = '2d';
+        localStorage.setItem('viewMode', '2d');
+        syncViewContainers();
+        renderPiecesAndTargets();
+        if (gameAlert) {
+          gameAlert.textContent = 'Không khởi tạo được chế độ 3D, đã chuyển về 2D.';
+          gameAlert.className = 'alert alert-info';
+        }
+        return null;
+      })
+      .finally(() => {
+        board3dLoading = null;
+      });
+    return board3dLoading;
+  }
+
+  function build3DPayload() {
+    return {
+      board: game.toJSON().board,
+      selected,
+      targets: legalTargets.map((m) => ({
+        to: m.to,
+        capture: Boolean(game.get(m.to[0], m.to[1])),
+      })),
+      lastMove: currentState ? currentState.lastMove : null,
+      checkPos: findCheckedGeneralPos(),
+    };
+  }
+
+  function renderView() {
+    syncViewContainers();
+    if (viewMode === '3d' && webglSupported) {
+      if (board3d) {
+        board3d.resize();
+        board3d.render(build3DPayload());
+      } else {
+        ensureBoard3D().then((b) => {
+          if (b && viewMode === '3d') {
+            b.render(build3DPayload());
+          }
+        });
+      }
+      return;
+    }
+    renderPiecesAndTargets();
   }
 
   function sendMove(from, to) {
@@ -353,7 +453,7 @@
     selected = null;
     legalTargets = [];
     renderStatus();
-    renderPiecesAndTargets();
+    renderView();
   }
 
   btnCreate.addEventListener('click', () => {
@@ -409,6 +509,21 @@
     socket.emit('rematch', { code: roomCode });
   });
 
+  if (btnViewToggle) {
+    btnViewToggle.addEventListener('click', () => {
+      if (!webglSupported) return;
+      viewMode = viewMode === '3d' ? '2d' : '3d';
+      localStorage.setItem('viewMode', viewMode);
+      renderView();
+    });
+  }
+
+  if (btnResetView) {
+    btnResetView.addEventListener('click', () => {
+      if (board3d) board3d.setOrientation(myColor || 'r');
+    });
+  }
+
   socket.on('state', (state) => {
     if (!roomCode || state.code !== roomCode) return;
     applyState(state);
@@ -417,6 +532,7 @@
   socket.on('colorAssigned', ({ code, color }) => {
     if (code === roomCode) {
       myColor = color;
+      if (board3d) board3d.setOrientation(myColor);
     }
   });
 

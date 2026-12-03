@@ -14,7 +14,8 @@
   "dependencies": {
     "chess.js": "^1.0.0",
     "express": "^4.21.2",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.1"

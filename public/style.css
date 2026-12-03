@@ -34,7 +34,17 @@ a {
   text-decoration: none;
 }
 
+.hero-3d {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.75;
+}
+
 .container {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
@@ -68,7 +78,8 @@ a {
 }
 
 .game-card {
-  background: linear-gradient(160deg, #2d231c 0%, var(--bg-panel) 100%);
+  background: linear-gradient(160deg, rgba(45, 35, 28, 0.9) 0%, rgba(31, 25, 21, 0.94) 100%);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--border-warm);
   border-radius: 18px;
   padding: 32px 28px;
@@ -293,9 +304,20 @@ a {
 }
 
 .board-stage {
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+.board3d {
+  width: 100%;
+  height: min(78vh, 680px);
+  border-radius: 14px;
+  border: 1px solid var(--border-warm);
+  overflow: hidden;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+  background: #16110d;
 }
 
 .sidebar {
@@ -397,6 +419,11 @@ a {
   cursor: pointer;
   font-size: clamp(1.8rem, 5.2vw, 3.1rem);
   line-height: 1;
+  transition: filter 0.12s ease;
+}
+
+.chess-sq:hover {
+  filter: brightness(1.06);
 }
 
 .chess-sq.light {
@@ -610,6 +637,10 @@ a {
   border: 2px solid #2b2b2b;
 }
 
+.xq-piece:hover {
+  transform: translate(-50%, -50%) scale(1.05);
+}
+
 .xq-piece.selected {
   transform: translate(-50%, -50%) scale(1.09);
   box-shadow: 0 0 0 3px #2f80ed, 0 8px 14px rgba(0, 0, 0, 0.5);
@@ -630,5 +661,8 @@ a {
   }
   .game-layout {
     grid-template-columns: 1fr;
+  }
+  .board3d {
+    height: 70vh;
   }
 }

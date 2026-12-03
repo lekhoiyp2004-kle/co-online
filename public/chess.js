@@ -1,4 +1,5 @@
 import { Chess } from '/vendor/chess/chess.js';
+import { isWebGLAvailable } from '/3d/common.js';
 
 const PIECE_UNICODE = {
   w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
@@ -15,6 +16,9 @@ const btnCreate = document.getElementById('btn-create');
 const joinForm = document.getElementById('join-form');
 const roomInput = document.getElementById('room-input');
 const boardEl = document.getElementById('chess-board');
+const board3dEl = document.getElementById('board3d');
+const btnViewToggle = document.getElementById('btn-view-toggle');
+const btnResetView = document.getElementById('btn-reset-view');
 const displayCode = document.getElementById('display-code');
 const btnCopyLink = document.getElementById('btn-copy-link');
 const copyFeedback = document.getElementById('copy-feedback');
@@ -34,6 +38,24 @@ let chess = new Chess();
 let selectedSquare = null;
 let legalTargets = new Map();
 let pendingPromotion = null;
+const webglSupported = isWebGLAvailable();
+let viewMode = webglSupported ? (localStorage.getItem('viewMode') || '3d') : '2d';
+if (viewMode !== '2d' && viewMode !== '3d') viewMode = webglSupported ? '3d' : '2d';
+let board3d = null;
+let board3dLoading = null;
+
+if (!webglSupported && btnViewToggle) {
+  btnViewToggle.classList.add('hidden');
+}
+
+function syncViewContainers() {
+  const is3d = viewMode === '3d' && webglSupported;
+  boardEl.classList.toggle('hidden', is3d);
+  board3dEl.classList.toggle('hidden', !is3d);
+  if (btnResetView) btnResetView.classList.toggle('hidden', !is3d);
+  if (btnViewToggle) btnViewToggle.textContent = is3d ? 'Chế độ 2D' : 'Chế độ 3D';
+}
+syncViewContainers();
 
 function showLobbyError(msg) {
   lobbyError.textContent = msg;
@@ -55,6 +77,9 @@ function enterRoom(data) {
   url.searchParams.set('room', roomCode);
   window.history.replaceState({}, '', url.toString());
 
+  if (board3d) {
+    board3d.setOrientation(myColor);
+  }
   applyState(data.state);
 }
 
@@ -195,13 +220,82 @@ function renderBoard() {
   }
 }
 
+async function ensureBoard3D() {
+  if (board3d) return board3d;
+  if (board3dLoading) return board3dLoading;
+  board3dLoading = import('/3d/chess3d.js')
+    .then(({ Chess3DBoard }) => {
+      board3d = new Chess3DBoard(board3dEl, {
+        onSquareClick: (sq) => handleSquareClick(sq),
+      });
+      if (myColor) board3d.setOrientation(myColor);
+      board3d.resize();
+      return board3d;
+    })
+    .catch(() => {
+      viewMode = '2d';
+      localStorage.setItem('viewMode', '2d');
+      syncViewContainers();
+      renderBoard();
+      if (gameAlert) {
+        gameAlert.textContent = 'Không khởi tạo được chế độ 3D, đã chuyển về 2D.';
+        gameAlert.className = 'alert alert-info';
+      }
+      return null;
+    })
+    .finally(() => {
+      board3dLoading = null;
+    });
+  return board3dLoading;
+}
+
+function renderView() {
+  syncViewContainers();
+  if (viewMode === '3d' && webglSupported) {
+    const board = chess.board();
+    const targets = [];
+    for (const sq of legalTargets.keys()) {
+      targets.push({ sq, capture: Boolean(chess.get(sq)) });
+    }
+    const payload = {
+      board,
+      selected: selectedSquare,
+      targets,
+      lastMove: currentState ? currentState.lastMove : null,
+      checkSquare: findCheckedKingSquare(),
+    };
+    if (board3d) {
+      board3d.resize();
+      board3d.render(payload);
+    } else {
+      ensureBoard3D().then((b) => {
+        if (b && viewMode === '3d') {
+          const latestTargets = [];
+          for (const sq of legalTargets.keys()) {
+            latestTargets.push({ sq, capture: Boolean(chess.get(sq)) });
+          }
+          b.render({
+            board: chess.board(),
+            selected: selectedSquare,
+            targets: latestTargets,
+            lastMove: currentState ? currentState.lastMove : null,
+            checkSquare: findCheckedKingSquare(),
+          });
+        }
+      });
+    }
+    return;
+  }
+  renderBoard();
+}
+
 function applyState(state) {
   currentState = state;
   chess = new Chess(state.fen);
   selectedSquare = null;
   legalTargets.clear();
   renderStatus();
-  renderBoard();
+  renderView();
 }
 
 function canInteract() {
@@ -240,11 +334,11 @@ function handleSquareClick(sq) {
         legalTargets.get(m.to).push(m);
       }
     }
-    renderBoard();
+    renderView();
   } else if (selectedSquare) {
     selectedSquare = null;
     legalTargets.clear();
-    renderBoard();
+    renderView();
   }
 }
 
@@ -330,6 +424,21 @@ btnRematch.addEventListener('click', () => {
   socket.emit('rematch', { code: roomCode });
 });
 
+if (btnViewToggle) {
+  btnViewToggle.addEventListener('click', () => {
+    if (!webglSupported) return;
+    viewMode = viewMode === '3d' ? '2d' : '3d';
+    localStorage.setItem('viewMode', viewMode);
+    renderView();
+  });
+}
+
+if (btnResetView) {
+  btnResetView.addEventListener('click', () => {
+    if (board3d) board3d.setOrientation(myColor || 'w');
+  });
+}
+
 socket.on('state', (state) => {
   if (!roomCode || state.code !== roomCode) return;
   applyState(state);
@@ -338,6 +447,7 @@ socket.on('state', (state) => {
 socket.on('colorAssigned', ({ code, color }) => {
   if (code === roomCode) {
     myColor = color;
+    if (board3d) board3d.setOrientation(myColor);
   }
 });
 

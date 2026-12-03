@@ -35,6 +35,7 @@
           <svg id="xiangqi-svg" class="xiangqi-svg" viewBox="0 0 900 1000"></svg>
           <div id="xiangqi-layer" class="xiangqi-layer"></div>
         </div>
+        <div id="board3d" class="board3d hidden" aria-label="Bàn cờ tướng 3D"></div>
       </div>
 
       <aside class="sidebar">
@@ -65,6 +66,8 @@
         </div>
 
         <div class="panel action-stack">
+          <button id="btn-view-toggle" class="btn btn-secondary" type="button">Chế độ 2D</button>
+          <button id="btn-reset-view" class="btn btn-secondary hidden" type="button">Góc nhìn mặc định</button>
           <button id="btn-rematch" class="btn btn-primary hidden" type="button">Ván mới</button>
           <button id="btn-resign" class="btn btn-danger" type="button">Đầu hàng</button>
           <a class="btn btn-secondary" href="/">Về trang chủ</a>
@@ -75,6 +78,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/shared/xiangqi.js"></script>
-  <script src="/xiangqi-client.js"></script>
+  <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+  <script type="module" src="/xiangqi-client.js"></script>
 </body>
 </html>

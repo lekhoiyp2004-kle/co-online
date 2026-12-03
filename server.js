@@ -126,6 +126,7 @@ function createServer() {
   app.use(express.static(path.join(__dirname, 'public')));
   app.use('/shared', express.static(path.join(__dirname, 'shared')));
   app.use('/vendor/chess', express.static(path.join(__dirname, 'node_modules', 'chess.js', 'dist', 'esm')));
+  app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three')));
 
   function emitAssignedColors(code, room) {
     for (const [color, sid] of Object.entries(room.players)) {
